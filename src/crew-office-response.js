@@ -15,11 +15,11 @@ const validReport=x=>x?.schemaVersion===1&&x.kind==='job_blocker_reported'&&
  stamp(x.eventAt)&&typeof x.note==='string'&&!!x.note.trim()&&x.note.length<=500;
 const validReply=x=>x?.schemaVersion===1&&x.kind==='job_blocker_office_response'&&
  id(x.eventId)&&id(x.idempotencyKey)&&id(x.reportEventId)&&
- id(x.actorId)&&typeof x.actorIssuer==='string'&&!!x.actorIssuer.trim()&&
+ isValidPrincipalSubject(x.actorId)&&typeof x.actorIssuer==='string'&&!!x.actorIssuer.trim()&&
  stamp(x.eventAt)&&typeof x.text==='string'&&!!x.text.trim()&&x.text.length<=500;
 const validAck=x=>x?.schemaVersion===1&&x.kind==='job_blocker_response_acknowledged'&&
  id(x.eventId)&&id(x.idempotencyKey)&&id(x.reportEventId)&&
- id(x.responseEventId)&&id(x.actorId)&&
+ id(x.responseEventId)&&isValidPrincipalSubject(x.actorId)&&
  typeof x.actorIssuer==='string'&&!!x.actorIssuer.trim()&&
  x.status==='received'&&stamp(x.eventAt);
 function unique(updates,rows,valid){

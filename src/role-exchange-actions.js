@@ -18,7 +18,7 @@ const validBlocker=e=>e&&e.schemaVersion===1&&e.kind==='job_blocker_reported'&&
  typeof e.note==='string'&&e.note.trim().length>0&&e.note.length<=500;
 const validResponse=e=>e&&e.schemaVersion===1&&e.kind==='job_blocker_office_response'&&
  id(e.eventId)&&id(e.idempotencyKey)&&id(e.reportEventId)&&
- id(e.actorId)&&typeof e.actorIssuer==='string'&&e.actorIssuer.length>0&&
+ isValidPrincipalSubject(e.actorId)&&typeof e.actorIssuer==='string'&&e.actorIssuer.length>0&&
  time(e.eventAt)&&typeof e.text==='string'&&e.text.trim().length>0&&e.text.length<=500;
 
 // Membership, scope grant and nondeleted job guard the payload together.

@@ -6,7 +6,7 @@
 
 **Safety boundary:** This is a validation-compatibility correction only. It does not expose crew routes, create or revoke grants, enable migration 0004, send notifications, activate live identities, or claim a field/office device workflow. Production migration, merge, deployment and real two-device QA remain blocked pending separate approval.
 
-**Verification:** Exact-head CI pending for the commit below; do not treat source edits as tested until the run completes.
+**Verification:** First exact-head CI `50923810295` found one missed narrow actor check in the office-response/acknowledgment readers (855/856 Node tests passed). The validators are now consistently switched to the shared OIDC subject predicate; the disposable D1 round trip is retained as the regression. Follow-up exact-head CI is pending.
 
 ## 2026-11-07 — TF-MI-CONV-02–04: authenticated conversation read, retention and approved office response
 
