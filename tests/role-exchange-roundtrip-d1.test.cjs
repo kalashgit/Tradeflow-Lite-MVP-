@@ -54,10 +54,10 @@ test('disposable D1: assigned crew blocker -> authorized office response -> same
    ['business_999','Foreign synthetic company']])
    await execute('INSERT INTO businesses(id,name) VALUES (?,?)',[id,name]);
   for(const [tenant,subject,role] of [
-   [businessId,'owner_01','owner'],[businessId,'crew_01','member'],
-   [businessId,'office_01','member'],[businessId,'crew_02','member'],
+   [businessId,'owner_01','owner'],[businessId,'crew:one@example.test','member'],
+   [businessId,'office:one@example.test','member'],[businessId,'crew_02','member'],
    [businessId,'viewer_01','viewer'],
-   ['business_999','office_01','member']
+   ['business_999','office:one@example.test','member']
   ])await execute(
    'INSERT INTO business_memberships(business_id,issuer,subject,role) VALUES (?,?,?,?)',
    [tenant,issuer,subject,role]);
@@ -70,9 +70,9 @@ test('disposable D1: assigned crew blocker -> authorized office response -> same
   const grant=async(subject,scope)=>execute(
    'INSERT INTO job_access_grants(business_id,job_id,issuer,subject,scope,granted_by_issuer,granted_by_subject) VALUES (?,?,?,?,?,?,?)',
    [businessId,jobId,issuer,subject,scope,issuer,'owner_01']);
-  await grant('crew_01','crew');
+  await grant('crew:one@example.test','crew');
   await grant('crew_02','crew');
-  await grant('office_01','office');
+  await grant('office:one@example.test','office');
   const record=()=>db.prepare(
    'SELECT revision,payload,updated_by_issuer,updated_by_subject FROM tenant_records WHERE business_id=? AND record_type=? AND id=?'
   ).bind(businessId,'jobs',jobId).first();
@@ -83,19 +83,19 @@ test('disposable D1: assigned crew blocker -> authorized office response -> same
   const {respondToCrewBlocker,acknowledgeOfficeBlockerResponse}=await import('../src/role-exchange-actions.js');
   const {reviewOfficeJobBlocker}=await import('../src/office-job-intelligence.js');
   const report=createLocalCrewReport({
-   businessId,actorId:'crew_01',jobId,baseRevision:1,
+   businessId,actorId:'crew:one@example.test',jobId,baseRevision:1,
    note:'Two required materials are missing',eventId:'blocker_01',
    idempotencyKey:'blocker_op_01',at:'2026-11-04T06:00:00Z'
   });
-  const crew={db,principal:principal('crew_01'),businessId,jobId};
-  const office={db,principal:principal('office_01'),businessId,jobId};
+  const crew={db,principal:principal('crew:one@example.test'),businessId,jobId};
+  const office={db,principal:principal('office:one@example.test'),businessId,jobId};
 
   const first=await submitGrantedCrewBlocker({...crew,event:report});
   assert.equal(first.status,'readback_verified');
   assert.equal(first.assignmentAtCommitVerified,true);
   assert.equal(first.acknowledged,false);
   assert.equal((await record()).revision,2);
-  assert.equal((await record()).updated_by_subject,'crew_01');
+  assert.equal((await record()).updated_by_subject,'crew:one@example.test');
   const officeRead=await readOfficeCrewBlocker({...office,eventId:report.eventId});
   assert.equal(officeRead.deliveryState,'server_readback_observed');
   assert.equal(officeRead.actorAttributionVerified,false);
@@ -119,7 +119,7 @@ test('disposable D1: assigned crew blocker -> authorized office response -> same
   assert.equal(response.status,'readback_verified');
   assert.equal(response.readbackVerified,true);
   assert.equal(response.recordWriteReceipt?.status,'verified_internal_record_write');
-  assert.equal(response.recordWriteReceipt.actor.subject,'office_01');
+  assert.equal(response.recordWriteReceipt.actor.subject,'office:one@example.test');
   assert.equal(response.acknowledged,false);
   assert.equal(response.externalEffects,false);
   assert.equal((await record()).revision,3);
@@ -146,7 +146,7 @@ test('disposable D1: assigned crew blocker -> authorized office response -> same
   assert.equal(acknowledgment.notified,false);
   assert.equal(acknowledgment.externalEffects,false);
   assert.equal((await record()).revision,4);
-  assert.equal((await record()).updated_by_subject,'crew_01');
+  assert.equal((await record()).updated_by_subject,'crew:one@example.test');
   const observedAck=await readAssignedCrewOfficeResponse({...crew,
    reportEventId:report.eventId,expectedJobRevision:4});
   assert.equal(observedAck.state,'acknowledgment_recorded');
@@ -199,14 +199,14 @@ test('disposable D1: assigned crew blocker -> authorized office response -> same
 
   // Revocation denies fresh access; restoring it must increment the grant revision.
   await execute("UPDATE job_access_grants SET status='revoked',grant_revision=grant_revision+1 WHERE business_id=? AND job_id=? AND subject=? AND scope='office'",
-   [businessId,jobId,'office_01']);
+   [businessId,jobId,'office:one@example.test']);
   await assert.rejects(readOfficeCrewBlocker({...office,eventId:report.eventId}),{status:403});
   await assert.rejects(respondToCrewBlocker({...office,
    eventId:'office_response_03',idempotencyKey:'office_response_op_03',
    expectedJobRevision:4,reportEventId:report.eventId,text:'revoked'
   }),{status:403});
   await execute("UPDATE job_access_grants SET status='revoked',grant_revision=grant_revision+1 WHERE business_id=? AND job_id=? AND subject=? AND scope='crew'",
-   [businessId,jobId,'crew_01']);
+   [businessId,jobId,'crew:one@example.test']);
   await assert.rejects(acknowledgeOfficeBlockerResponse({...crew,
    eventId:'crew_ack_02',idempotencyKey:'crew_ack_op_02',
    expectedJobRevision:4,reportEventId:report.eventId,

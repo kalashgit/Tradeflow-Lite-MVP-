@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const {createLocalCrewReport,submitAssignedCrewBlocker}=require('../src/role-exchange.js');
-const issuer='https://id.example',subject='crew_01',businessId='business_01',jobId='job_01';
+const issuer='https://id.example',subject='crew:one@example.test',businessId='business_01',jobId='job_01';
 const evt=overrides=>createLocalCrewReport({businessId,actorId:subject,jobId,baseRevision:3,
  note:'Two required materials are missing',eventId:'event_01',idempotencyKey:'crew_report_01',
  at:'2026-11-03T08:00:00Z',...overrides});

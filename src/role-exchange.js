@@ -2,7 +2,7 @@
  * Adapts the existing tenant record and command receipts. No new store, sync engine,
  * message transport, action permission or autonomous business write.
  */
-import {authorizeBusiness,authorizedTenantReadQuery,AuthorizationError} from './tenant-security.js';
+import {authorizeBusiness,authorizedTenantReadQuery,AuthorizationError,isValidPrincipalSubject} from './tenant-security.js';
 import {recordIdentity} from '../public/record-model.js';
 import {writeTenantRecord} from './tenant-record-store.js';
 import {readJobAccess} from './job-access.js';
@@ -10,7 +10,7 @@ const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(x);
 const stamp=x=>typeof x==='string'&&Number.isFinite(Date.parse(x));
 const copy=x=>JSON.parse(JSON.stringify(x));
 const freeze=x=>{if(x&&typeof x==='object'){Object.values(x).forEach(freeze);Object.freeze(x)}return x};
-const validEvent=e=>e&&e.schemaVersion===1&&id(e.eventId)&&id(e.businessId)&&id(e.actorId)&&e.direction==='role_to_core'&&e.kind==='job_blocker_reported'&&e.subject?.type==='jobs'&&id(e.subject.id)&&Number.isSafeInteger(e.subject.revision)&&e.subject.revision>=1&&stamp(e.eventAt)&&typeof e.note==='string'&&e.note.trim().length>=1&&e.note.length<=500&&id(e.idempotencyKey);
+const validEvent=e=>e&&e.schemaVersion===1&&id(e.eventId)&&id(e.businessId)&&isValidPrincipalSubject(e.actorId)&&e.direction==='role_to_core'&&e.kind==='job_blocker_reported'&&e.subject?.type==='jobs'&&id(e.subject.id)&&Number.isSafeInteger(e.subject.revision)&&e.subject.revision>=1&&stamp(e.eventAt)&&typeof e.note==='string'&&e.note.trim().length>=1&&e.note.length<=500&&id(e.idempotencyKey);
 function readback(job,e){
  const updates=Array.isArray(job?.fieldUpdates)?job.fieldUpdates:[];
  const matches=updates.filter(u=>u?.eventId===e.eventId);

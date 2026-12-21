@@ -299,3 +299,15 @@ test('TF-MI office response POST route requires verified OIDC and explicit same-
  }),environment,{fetchJwks:jwksResponse});
  assert.equal(wrongType.status,415);
 });
+
+
+test('preserves valid OIDC subject punctuation and the 200-character subject limit',async()=>{
+ for(const subject of ['crew:one@example.test','worker|region.4-account_02','x'.repeat(200)]){
+  const signed=await token({sub:subject});
+  const verified=await verifier(req('/api/v1/me',signed),envBase,{fetchJwks:jwksResponse});
+  assert.equal(verified.subject,subject,'OIDC subject must remain exact and untruncated');
+ }
+ for(const subject of ['x'.repeat(201),'bad/subject','has space']){
+  await assert.rejects(verifier(req('/api/v1/me',await token({sub:subject})),envBase,{fetchJwks:jwksResponse}));
+ }
+});

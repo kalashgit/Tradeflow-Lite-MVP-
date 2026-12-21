@@ -1,3 +1,13 @@
+## 2026-12-22 — TF-RM-03 identity contract compatibility
+
+**Implementation scope:** Resolve the explicit #25 handoff risk where the OIDC verifier and tenant authorization accept a wider principal subject format (3–200 characters, including `:|.@-`) than role-exchange event validators, which previously reused record/event-ID syntax (1–100 alphanumeric/underscore/hyphen). This could reject legitimate authenticated crew or office identities or force unsafe identity normalization.
+
+**Changed:** A single `isValidPrincipalSubject` predicate in `src/tenant-security.js` now governs both OIDC claim validation and verified-principal authorization. Role-exchange report, office-response, acknowledgment and office-inbox validators use that exact subject contract while retaining strict narrow validation for business, job, event and idempotency identifiers. No identity is truncated, hashed into a different actor, or taken from a request role field. Tests exercise punctuation-bearing and maximum-length subjects through the role-exchange D1 round trip, plus malformed/overlength token rejection.
+
+**Safety boundary:** This is a validation-compatibility correction only. It does not expose crew routes, create or revoke grants, enable migration 0004, send notifications, activate live identities, or claim a field/office device workflow. Production migration, merge, deployment and real two-device QA remain blocked pending separate approval.
+
+**Verification:** Exact-head CI pending for the commit below; do not treat source edits as tested until the run completes.
+
 ## 2026-11-07 — TF-MI-CONV-02–04: authenticated conversation read, retention and approved office response
 
 **Exact tested implementation SHA:** `658a84468d8c8886732a673c75c66bf40a051176` on draft PR #16. [GitHub Actions #42354222295](https://github.com/kalashgit/Tradeflow-Lite-MVP-/actions/runs/42354222295) **SUCCESS**: focused authorization/offline 158/158; full Node 829/829; Chromium 28/28; storage migrations, contractor regression, synthetic device and disposable D1 validations passed. Tests exercise components; no two-physical-device operational acceptance or live-account UI hookup was performed. This ledger update creates a separate documentation commit with its own CI status.

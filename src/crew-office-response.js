@@ -2,7 +2,7 @@
  * INTERNAL / NOT ROUTED. Reads the existing authoritative job and current
  * crew grant in one SELECT; never sends messages, acknowledges or writes.
  */
-import {authorizeBusiness,AuthorizationError} from './tenant-security.js';
+import {authorizeBusiness,AuthorizationError,isValidPrincipalSubject} from './tenant-security.js';
 import {recordIdentity} from '../public/record-model.js';
 import {ROLE_EVENT_SOURCE_SQL} from './role-exchange-actions.js';
 
@@ -10,7 +10,7 @@ const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(x);
 const stamp=x=>typeof x==='string'&&Number.isFinite(Date.parse(x));
 const freeze=x=>{if(x&&typeof x==='object'){Object.values(x).forEach(freeze);Object.freeze(x)}return x};
 const validReport=x=>x?.schemaVersion===1&&x.kind==='job_blocker_reported'&&
- id(x.eventId)&&id(x.idempotencyKey)&&id(x.actorId)&&
+ id(x.eventId)&&id(x.idempotencyKey)&&isValidPrincipalSubject(x.actorId)&&
  typeof x.actorIssuer==='string'&&!!x.actorIssuer.trim()&&
  stamp(x.eventAt)&&typeof x.note==='string'&&!!x.note.trim()&&x.note.length<=500;
 const validReply=x=>x?.schemaVersion===1&&x.kind==='job_blocker_office_response'&&

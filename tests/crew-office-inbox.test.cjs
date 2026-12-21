@@ -6,9 +6,9 @@ before(async()=>({readOfficeCrewBlocker,OFFICE_BLOCKER_READ_SQL}=
  await import('../src/crew-office-inbox.js')));
 
 const businessId='business_123',jobId='job_01';
-const issuer='https://id.example',subject='office_01';
+const issuer='https://id.example',subject='office:one@example.test';
 const report=()=>({schemaVersion:1,eventId:'event_01',idempotencyKey:'operation_01',
- kind:'job_blocker_reported',actorId:'crew_01',actorIssuer:issuer,
+ kind:'job_blocker_reported',actorId:'crew:one@example.test',actorIssuer:issuer,
  note:'Two required materials are missing',eventAt:'2026-11-03T08:00:00Z'});
 
 function fixture({role='member',active=true,grant=true,jobRevision=4,
@@ -53,7 +53,7 @@ test('office read is scoped by membership and job grant in the same SQL statemen
  assert.equal(result.correlationId,report().eventId);
  assert.equal(result.operationId,report().idempotencyKey);
  assert.deepEqual(result.viewer,{issuer,subject});
- assert.deepEqual(result.reportedBy,{issuer,subject:'crew_01'});
+ assert.deepEqual(result.reportedBy,{issuer,subject:'crew:one@example.test'});
  assert.equal(result.actorAttributionVerified,false);
  assert.equal(result.officeAcknowledged,false);
  assert.equal(result.crewAcknowledged,false);

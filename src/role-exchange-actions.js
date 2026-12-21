@@ -2,7 +2,7 @@
  * Append typed events to the authoritative job through writeTenantRecord CAS.
  * No HTTP route, transport, notification, automatic AI action or new store.
  */
-import {authorizeBusiness,AuthorizationError} from './tenant-security.js';
+import {authorizeBusiness,AuthorizationError,isValidPrincipalSubject} from './tenant-security.js';
 import {readJobAccess} from './job-access.js';
 import {recordIdentity} from '../public/record-model.js';
 import {writeTenantRecord} from './tenant-record-store.js';
@@ -13,7 +13,7 @@ const freeze=x=>{if(x&&typeof x==='object'){Object.values(x).forEach(freeze);Obj
 const validBase=(x)=>id(x.eventId)&&id(x.idempotencyKey)&&
  Number.isSafeInteger(x.expectedJobRevision)&&x.expectedJobRevision>=1;
 const validBlocker=e=>e&&e.schemaVersion===1&&e.kind==='job_blocker_reported'&&
- id(e.eventId)&&id(e.idempotencyKey)&&id(e.actorId)&&
+ id(e.eventId)&&id(e.idempotencyKey)&&isValidPrincipalSubject(e.actorId)&&
  typeof e.actorIssuer==='string'&&e.actorIssuer.length>0&&time(e.eventAt)&&
  typeof e.note==='string'&&e.note.trim().length>0&&e.note.length<=500;
 const validResponse=e=>e&&e.schemaVersion===1&&e.kind==='job_blocker_office_response'&&

@@ -1,4 +1,4 @@
-import {AuthorizationError} from './tenant-security.js';
+import {AuthorizationError,isValidPrincipalSubject} from './tenant-security.js';
 const unauthorized=()=>new AuthorizationError('Authentication required',401);
 function decodeBase64Url(value){
  if(typeof value!=='string'||!value||!/^[A-Za-z0-9_-]+$/.test(value))throw unauthorized();
@@ -35,7 +35,7 @@ export async function verifyBearerToken(request,env,{fetchJwks=fetch,now=Date.no
   !Number.isInteger(claims.exp)||claims.exp<=seconds||claims.exp>seconds+86400||
   !Number.isInteger(claims.iat)||claims.iat>seconds+60||
   claims.nbf!==undefined&&(!Number.isInteger(claims.nbf)||claims.nbf>seconds+60)||
-  typeof claims.sub!=='string'||!/^[A-Za-z0-9:_|.@-]{3,200}$/.test(claims.sub))throw unauthorized();
+  !isValidPrincipalSubject(claims.sub))throw unauthorized();
  let response;
  try{response=await fetchJwks(jwksUrl,{redirect:'error',signal:AbortSignal.timeout(4000)})}catch{throw new AuthorizationError('Identity keys unavailable',503)}
  if(!response.ok)throw new AuthorizationError('Identity keys unavailable',503);

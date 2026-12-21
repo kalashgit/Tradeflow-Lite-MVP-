@@ -7,9 +7,9 @@ import {RECORD_TYPES} from '../public/record-model.js';
 export class AuthorizationError extends Error {
   constructor(message='Forbidden', status=403){super(message);this.name='AuthorizationError';this.status=status;}
 }
+export const isValidPrincipalSubject=value=>typeof value==='string'&&/^[A-Za-z0-9:_|.@-]{3,200}$/.test(value);
 export function requireVerifiedPrincipal(principal){
-  if(!principal || principal.verified!==true || typeof principal.subject!=='string' ||
-    !/^[A-Za-z0-9:_|.@-]{3,200}$/.test(principal.subject) ||
+  if(!principal || principal.verified!==true || !isValidPrincipalSubject(principal.subject) ||
     typeof principal.issuer!=='string' || !principal.issuer.trim()){
     throw new AuthorizationError('Authentication required',401);
   }

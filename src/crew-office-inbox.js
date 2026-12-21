@@ -2,7 +2,7 @@
  * Uses existing job_access_grants and tenant_records. No route, new store,
  * command execution, receipt fabrication or field-role expansion.
  */
-import {authorizeBusiness,AuthorizationError,requireBusinessId} from './tenant-security.js';
+import {authorizeBusiness,AuthorizationError,requireBusinessId,isValidPrincipalSubject} from './tenant-security.js';
 import {recordIdentity} from '../public/record-model.js';
 
 const validId=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(x);
@@ -55,7 +55,7 @@ export async function readOfficeCrewBlocker({db,principal,businessId,jobId,event
  const report=candidates[0];
  if(!report||report.schemaVersion!==1||report.kind!=='job_blocker_reported'||
     !validId(report.eventId)||!validId(report.idempotencyKey)||
-    !validId(report.actorId)||typeof report.actorIssuer!=='string'||
+    !isValidPrincipalSubject(report.actorId)||typeof report.actorIssuer!=='string'||
     !report.actorIssuer.trim()||typeof report.note!=='string'||
     !report.note.trim()||report.note.length>500||
     typeof report.eventAt!=='string'||!Number.isFinite(Date.parse(report.eventAt))||
