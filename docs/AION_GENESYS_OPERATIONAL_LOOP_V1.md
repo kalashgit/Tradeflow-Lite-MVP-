@@ -233,3 +233,8 @@ All new files are additive. The two behaviour changes to existing code are the
 `quotes` store added to the invoice follow-up transaction and the operator being
 loaded in `index.html`/`app.js`; reverting those two lines restores the previous
 app. Not merging the branch restores PR #110 exactly.
+
+
+## Runner reproducibility update — 2026-12-21
+
+The operational-loop workflow now pins the Ollama installer to **0.40.25** and records the installed CLI/API version, runner architecture/kernel, CPU model/topology and CPU flags with each Qwen benchmark artifact. The benchmark summary also reports the model runtime version. This is a measurement-control change, not an operator or model-quality improvement. Existing v1/v2/v2.1 measurements remain historical and are not directly comparable to the newly pinned run without qualification. The spent holdout-v2 is not rerun; any future generalization claim requires a fresh, independently authored and frozen holdout. Exact-head CI for this change is pending.

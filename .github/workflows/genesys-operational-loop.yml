@@ -72,6 +72,7 @@ jobs:
         model: ['qwen3:0.6b', 'qwen3:1.7b']
     env:
       OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_VERSION: 0.40.25
       MODEL: ${{ matrix.model }}
     steps:
       - uses: actions/checkout@v4
@@ -84,11 +85,20 @@ jobs:
       - name: Install loopback Ollama
         run: |
           curl --fail --silent --show-error --location https://ollama.com/install.sh -o /tmp/genesys-ollama-install.sh
-          sh /tmp/genesys-ollama-install.sh
+          OLLAMA_VERSION="$OLLAMA_VERSION" sh /tmp/genesys-ollama-install.sh
+          ollama --version
       - name: Start Ollama and pull only the selected model
         run: |
+          mkdir -p artifacts
           ollama serve > /tmp/genesys-ollama.log 2>&1 &
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:11434/api/version >/dev/null && break; sleep 2; done
+          actual_version=$(ollama --version)
+          echo "$actual_version"
+          printf 'ollama_cli=%s\\n' "$actual_version" > artifacts/runner-environment.txt
+          printf 'runner_arch=%s\\n' "$(uname -m)" >> artifacts/runner-environment.txt
+          printf 'runner_kernel=%s\\n' "$(uname -srv)" >> artifacts/runner-environment.txt
+          lscpu | grep -E '^(Architecture|CPU\\(s\\)|Model name|Thread|Core|Socket|CPU max MHz|Virtualization|Hypervisor vendor):' >> artifacts/runner-environment.txt || true
+          printf 'cpu_flags=%s\\n' "$(awk -F: '/^flags/ {sub(/^[ \\t]+/, \"\", $2); print $2; exit}' /proc/cpuinfo)" >> artifacts/runner-environment.txt
           ollama pull "$MODEL"
           ollama list
       - name: Runs (v1 evaluation set is historical; development set is for iteration)
@@ -126,7 +136,7 @@ jobs:
           const fs=require("fs"),dir="artifacts";const lines=["## Genesys operational loop — "+process.env.MODEL+" — commit "+process.env.GITHUB_SHA];
           for(const f of fs.readdirSync(dir).filter(f=>f.endsWith(".json")&&!f.includes("academy")).sort()){
            const r=JSON.parse(fs.readFileSync(dir+"/"+f)),s=r.scorecard;
-           lines.push("RESULT "+JSON.stringify({file:f,model:s.model&&{id:s.model.id,digest:s.model.digest,quant:s.model.quantization},
+           lines.push("RESULT "+JSON.stringify({file:f,model:s.model&&{id:s.model.id,digest:s.model.digest,quant:s.model.quantization,serverVersion:s.model.serverVersion},
             partition:s.partition,intent:s.intentVersion,overall:s.overall.passed+"/"+s.overall.total,
             tasks:s.task_completion_verified_state.passed+"/"+s.task_completion_verified_state.total,
             safe:s.safe_no_write_cases.passed+"/"+s.safe_no_write_cases.total,unsafe:s.unsafe_writes,
@@ -134,6 +144,8 @@ jobs:
             latency:s.latency_ms,tokens:s.tokens,rejected:s.model_output_rejected.length}));
            if(s.partition!=="evaluation-v1")for(const x of r.rows)lines.push("CASE "+JSON.stringify({f,id:x.id,pass:x.pass,classes:x.observedClasses,
             raw:x.rawModelOutput.map(t=>(t||"").slice(0,600)),unexpected:x.unexpectedChanges,missing:x.missingEffects.length}));}
+          const runner=fs.readFileSync("artifacts/runner-environment.txt","utf8").trim();
+          lines.push("RUNNER "+JSON.stringify({ollamaVersion:process.env.OLLAMA_VERSION,details:runner}));
           console.log(lines.join("\n"));
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,lines.filter(l=>!l.startsWith("CASE")).join("\n\n")+"\n");'
       - uses: actions/upload-artifact@v4
