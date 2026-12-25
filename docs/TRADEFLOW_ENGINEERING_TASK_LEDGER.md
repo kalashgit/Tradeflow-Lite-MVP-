@@ -817,3 +817,8 @@ Exact-head run `51734987159` on merge commit `b28fee53fff634ebc0710744873126c78e
 3. `tests/master-welcome-chat.test.cjs` asserted the old exact `tfAISend` signature. Updated the assertion to include the new optional `offlineOnly=false` parameter; no runtime behaviour was removed.
 
 The CI failure is genuine and the candidate is not accepted. These corrections are committed on the staging branch; the updated head must pass a fresh exact-head run before any PR retarget or main merge.
+
+
+### Follow-up exact-head run — 25 December 2026
+
+Run `51735194001` on commit `20a6e083c9f6a215295e61e1a27db8df12cbe2f0` reduced the full Node result to **1,087 passed, 1 failed, 3 skipped**. The media-build prerequisite completed and the orb-media test passed; the updated Master Welcome signature assertion also passed. The remaining failure was a stale test bound: the merged conversation store intentionally accepts up to 6,000 characters, while the older backend test still expected a 2,500-character limit. Updated the negative test to 6,001 characters. A fresh exact-head CI run is required; no acceptance pass is claimed yet.
