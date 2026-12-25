@@ -3,6 +3,7 @@
 'use strict';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const normalized=v=>String(v||'').trim().replace(/^(?:hey|hello|hi|okay|ok)\s+trade\s*flow\b[,!:. ]*/i,'').trim();
+const wakePhrase=v=>/\b(?:hey|hi|hello|okay|ok)[,\s]+trade\s*flow\b/i.test(String(v||''));
 function intent(input){
  const original=normalized(input),s=original.toLowerCase().replace(/[^\w\s]/g,' ').replace(/\s+/g,' ').trim();
  const tokens=s.split(' '),has=words=>words.some(w=>tokens.includes(w));
@@ -44,13 +45,45 @@ function tomorrowWork(data,date,calendarRecords){
  return items.sort((a,b)=>String(a.time||'99:99').localeCompare(String(b.time||'99:99'))||String(a.title||'').localeCompare(String(b.title||'')));
 }
 function createController(host){
- let open=false,busy=false,listening=false,recognition=null,draft='',message='',showCalendarDate='';
+ let open=false,busy=false,listening=false,recognition=null,draft='',draftModality='text',message='',showCalendarDate='';
+ let wakeRecognition=null,wakeActive=false,wakeStatus='off';
  const doc=host.document,repaint=()=>host.repaint();
  const waveAudio=globalThis.TradeFlowFlowWaveAudio?.createMeter({document:doc});
- function stopMicrophoneNow(){waveAudio?.stop();if(recognition){const active=recognition;recognition=null;try{active.abort()}catch{}}listening=false}
- function close(){stopMicrophoneNow();showCalendarDate='';open=false;draft='';message='';void repaint()}
- function start(){open=true;draft='';message='';showCalendarDate='';void repaint()}
- function startListening(){if(!open){open=true;draft='';message=''};if(!recognition&&!busy)toggle();else void repaint()}
+ function stopWake(){wakeActive=false;wakeStatus='off';if(wakeRecognition){const active=wakeRecognition;wakeRecognition=null;try{active.abort()}catch{}}}
+ function stopMicrophoneNow(){stopWake();globalThis.speechSynthesis?.cancel?.();waveAudio?.stop();if(recognition){const active=recognition;recognition=null;try{active.abort()}catch{}}listening=false}
+ function close(){stopMicrophoneNow();showCalendarDate='';open=false;draft='';draftModality='text';message='';void Promise.resolve(repaint()).then(()=>doc.querySelector?.('.tf-ai-orb')?.focus?.())}
+ function greet(){(host.greet||globalThis.TradeFlowVoiceGreeting)?.('Hello, what do you need?')}
+ function start(){stopWake();open=true;draft='';draftModality='text';message='Hello, what do you need?';showCalendarDate='';void repaint();greet()}
+ function startListening(){if(open){close();return}start();if(!recognition&&!busy)toggle()}
+ function enableWake(){
+  if(wakeActive){stopWake();void repaint();return false}
+  const Engine=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
+  if(!Engine){wakeStatus='unsupported';void repaint();return false}
+  if(recognition)stopMicrophoneNow();
+  const active=new Engine();wakeRecognition=active;wakeActive=true;wakeStatus='listening';
+  active.lang='en-US';active.continuous=true;active.interimResults=false;
+  active.onresult=event=>{
+   if(wakeRecognition!==active||!wakeActive)return;
+   const results=Array.from(event.results||[]).filter(result=>result.isFinal!==false);
+   const transcript=results.map(result=>result?.[0]?.transcript||'').join(' ').trim();
+   if(!wakePhrase(transcript))return;
+   stopWake();open=true;draft=normalized(transcript);message='Hello, what do you need?';
+   void repaint();greet();
+  };
+  active.onerror=event=>{if(wakeRecognition!==active)return;stopWake();wakeStatus=event.error==='not-allowed'?'permission_denied':'unavailable';void repaint()};
+  active.onend=()=>{if(wakeRecognition!==active)return;stopWake();wakeStatus='ended';void repaint()};
+  try{active.start();void repaint();return true}catch{stopWake();wakeStatus='unavailable';void repaint();return false}
+ }
+ async function sendConversation(text){
+  if(busy||!String(text||'').trim())return;
+  if(!host.sendConversation){message='Conversation is not available. You can still run a local command.';void repaint();return}
+  const content=String(text).trim();
+  if(content.length>6000){message='This message exceeds 6,000 characters; nothing was saved or sent.';void repaint();return}
+  busy=true;message='';stopMicrophoneNow();
+  try{const outcome=await host.sendConversation(content,{modality:draftModality});if(outcome===false)throw Error('Message was not sent. Check Intelligence access and connectivity.');draft='';draftModality='text';message='Sent to Master Intelligence.'}
+  catch(error){message=String(error.message||error)}
+  finally{busy=false;await repaint()}
+ }
  async function submit(text){
   if(busy)return;const instruction=String(text||'').trim();draft=instruction;
   if(!instruction){message='Speak or enter a command first.';await repaint();return}
@@ -130,41 +163,60 @@ function createController(host){
      if(plan.status!=='ready')message=plan.error?.message||'Could not prepare quotation draft.';
      else{const result=await host.commands.execute(plan.id);if(result.status==='succeeded'){close();return}message=result.error?.message||'Could not open quotation draft.'}
     }
-   }else message='I understood your words, but this action is not connected yet. Try a specific customer, job, task, invoice, calendar, finance, or map command.';
+   }else if(host.chatCommand){
+    // Ordinary conversation is not a business command. Route the finalized transcript
+    // into the same Master Intelligence thread as typed text, without granting writes.
+    close();mapExecuted=true;
+    await host.chatCommand(instruction);
+    return;
+   }else message='This request needs Master Intelligence chat, which is not available in this session.';
   }catch(error){message=String(error.message||error);if(mapExecuted)host.mapError?.(message)}finally{busy=false;if(!mapExecuted)await repaint()}
  }
  function finish(active){
   if(!active||recognition!==active||active.finished)return;
   active.finished=true;recognition=null;listening=false;waveAudio?.stop();
   if(active.timeout)clearTimeout(active.timeout);
-  const text=String(active.transcript||draft||'').trim();
-  if(text){draft=text;void submit(text)}else{message=active.error||'No speech captured. Try again or type your command.';void repaint()}
+  // A recognition failure is never a successful transcript, even if an interim
+  // result arrived before the permission/network error. Preserve typed drafts.
+  if(active.error){draft=active.originalDraft;draftModality=active.originalModality;message=active.error;void repaint();return}
+  const text=String(active.transcript||'').trim();
+  if(text){draft=text;draftModality='voice';message='Review your transcript, then send or run a command.'}
+  else{draft=active.originalDraft;draftModality=active.originalModality;message='No speech captured. Try again or type your message.'}
+  void repaint();
  }
  function toggle(){
   if(!open||busy)return;
   globalThis.TradeFlowSpeech?.stop?.();
-  if(recognition){const active=recognition;active.stopping=true;listening=false;waveAudio?.stop();void repaint();try{active.stop()}catch{finish(active)}active.timeout=setTimeout(()=>finish(active),1200);return}
+  globalThis.speechSynthesis?.cancel?.();
+  if(recognition){const active=recognition;if(active.stopping)return;active.stopping=true;listening=false;waveAudio?.stop();void repaint();try{active.stop()}catch{finish(active)}if(!active.finished)active.timeout=setTimeout(()=>finish(active),1200);return}
   const Engine=globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition;
   if(!Engine){message='Speech recognition is unavailable in this browser. Try keyboard dictation.';void repaint();return}
   try{
    const active=new Engine();recognition=active;active.transcript='';active.finished=false;
+   active.originalDraft=draft;active.originalModality=draftModality;
    active.lang='en-US';active.continuous=false;active.interimResults=true;
+   active.onstart=()=>{if(recognition!==active||active.stopping)return;listening=true;waveAudio?.start();void repaint()};
    active.onresult=e=>{if(recognition!==active)return;active.transcript=Array.from(e.results||[]).map(r=>r?.[0]?.transcript||'').join(' ').trim();draft=active.transcript;if(active.stopping)finish(active);else void repaint()};
    active.onend=()=>finish(active);
    active.onerror=e=>{if(recognition!==active)return;active.error=e.error==='not-allowed'?'Microphone permission denied.':e.error==='no-speech'?'No speech detected.':'Speech recognition failed.';finish(active)};
-   active.start();listening=true;waveAudio?.start();void repaint();
+   // start() requests permission and may return before capture begins.
+   // Only the browser's onstart event establishes a listening state.
+   message='';active.start();void repaint();
   }catch{waveAudio?.stop();recognition=null;listening=false;message='Could not start microphone.';void repaint()}
  }
  function wave(){return '<div class="tf-voice-wave '+(listening?'is-listening':busy?'is-processing':'is-idle')+'" aria-hidden="true">'+(globalThis.TradeFlowFlowWave?.render?.()||'')+'</div>'}
  function view(){if(!open)return '';
-  const state=listening?'Listening…':busy?'Processing…':'Ready when you are.';
-  const actions=[['calendar','Schedule a job','<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18M8 14h3M8 17h3"/>'],['customers','Find a customer','<circle cx="9" cy="8" r="3"/><path d="M3 21v-2a6 6 0 0 1 12 0v2M16 6a3 3 0 0 1 0 6M17 15a5 5 0 0 1 4 5"/>'],['quotes','Create a quote','<path d="M6 2h8l5 5v15H6zM14 2v6h5M9 13h7M9 17h6"/>']];
-  return '<div class="tf-voice-overlay" role="dialog" aria-modal="true" aria-label="TradeFlow Master Intelligence"><section class="tf-voice-sheet"><div class="tf-voice-top"><div><small>TRADEFLOW / INTELLIGENCE</small></div><button type="button" data-voice="close" aria-label="Close assistant">×</button></div><div class="tf-voice-intro"><h2>What would you like to do?</h2><p>Speak naturally or type a command.</p></div>'+wave()+'<div class="tf-voice-state" role="status">'+state+'</div><button class="tf-voice-mic" type="button" data-voice="mic" aria-pressed="'+listening+'" aria-label="'+(listening?'Stop and process speech':'Start listening')+'"><span class="tf-voice-mic-dot"></span>'+(listening?'Stop & process':'Tap to speak')+'</button><div class="tf-voice-actions">'+actions.map(([id,label,svg])=>'<button type="button" class="tf-voice-action" data-voice-workspace="'+id+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+svg+'</svg><span>'+label+'</span></button>').join('')+'</div><form id="tfVoiceForm" class="tf-voice-composer"><label for="tfVoiceText" class="tf-voice-sr">Type a command</label><input id="tfVoiceText" type="text" placeholder="Type a command…" autocomplete="off" value="'+esc(draft)+'"><button type="submit" '+(busy?'disabled':'')+' aria-label="Run command">➜</button></form>'+(message?'<div class="tf-voice-result" role="status">'+esc(message)+'</div>':'')+(showCalendarDate?'<button type="button" class="tf-voice-calendar-link" data-voice="calendar">View tomorrow in Calendar →</button>':'')+'<small class="tf-voice-approval">Business changes still require the appropriate approval.</small></section></div>';
+  const micState=recognition?(recognition.stopping?'stopping':listening?'listening':'requesting'):'idle';
+  const state=micState==='listening'?'Listening…':micState==='requesting'?'Requesting microphone…':micState==='stopping'?'Stopping microphone…':busy?'Processing…':draft?'Review message':'Ready · text or microphone';
+  const micActive=micState!=='idle';
+  return '<section class="tf-orb-bubble" id="tfOrbBubble" role="region" aria-label="TradeFlow conversation" data-voice-state="'+(micActive?micState:busy?'thinking':message?'error':'active')+'"><header class="tf-orb-bubble-head"><span id="tfOrbStatus" role="status" aria-live="polite">'+state+'</span><button type="button" data-voice="close" aria-label="Close conversation and stop microphone">×</button></header><form id="tfVoiceForm" class="tf-orb-compose"><label for="tfVoiceText" class="tf-voice-sr">Message TradeFlow</label><textarea id="tfVoiceText" rows="2" maxlength="6000" placeholder="Message TradeFlow…" '+(busy?'disabled':'')+'>'+esc(draft)+'</textarea><div class="tf-orb-actions"><button type="button" data-voice="mic" aria-pressed="'+listening+'" aria-label="'+(micActive?'Stop microphone':'Start microphone')+'">'+(micActive?'■ Stop':'◉ Mic')+'</button><button type="button" data-voice="command" '+(busy?'disabled':'')+' title="Use the existing approval-gated command registry">Run command</button><button type="submit" '+(busy?'disabled':'')+'>Send ↑</button></div></form>'+(message?'<p class="tf-orb-feedback" role="status">'+esc(message)+'</p>':'')+'<small class="tf-orb-capability">'+(typeof(globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition)==='function'?'Speech may require network.':'Speech unavailable here; type or use keyboard dictation.')+'</small></section>';
  }
- doc.addEventListener('click',e=>{const quick=e.target.closest?.('[data-voice-workspace]');if(quick){e.preventDefault();const workspace=quick.dataset.voiceWorkspace;close();if(host.navigate)void host.navigate(workspace);return}const button=e.target.closest?.('[data-voice],[data-voice-example],[data-action="tfVoiceOpen"]');if(!button)return;e.preventDefault();if(button.dataset.action==='tfVoiceOpen'){start();return}if(button.dataset.voice==='close'){close();return}if(button.dataset.voice==='calendar'){if(showCalendarDate&&host.openCalendar)void host.openCalendar(showCalendarDate).then(()=>close()).catch(error=>{message=String(error.message||error);void repaint()});return}if(button.dataset.voice==='mic'){toggle();return}if(button.dataset.voiceExample){draft=button.dataset.voiceExample;void submit(draft)}});
- doc.addEventListener('submit',e=>{if(e.target.id!=='tfVoiceForm')return;e.preventDefault();void submit(e.target.querySelector('#tfVoiceText')?.value||'')});
+ doc.addEventListener('click',e=>{const quick=e.target.closest?.('[data-voice-workspace]');if(quick){e.preventDefault();const workspace=quick.dataset.voiceWorkspace;close();if(host.navigate)void host.navigate(workspace);return}const button=e.target.closest?.('[data-voice],[data-voice-example],[data-action="tfVoiceOpen"]');if(!button)return;e.preventDefault();if(button.dataset.action==='tfVoiceOpen'){start();return}if(button.dataset.voice==='close'){close();return}if(button.dataset.voice==='command'){void submit(draft);return}if(button.dataset.voice==='calendar'){if(showCalendarDate&&host.openCalendar)void host.openCalendar(showCalendarDate).then(()=>close()).catch(error=>{message=String(error.message||error);void repaint()});return}if(button.dataset.voice==='mic'){toggle();return}if(button.dataset.voiceExample){draft=button.dataset.voiceExample;void submit(draft)}});
+ doc.addEventListener('submit',e=>{if(e.target.id!=='tfVoiceForm')return;e.preventDefault();void sendConversation(e.target.querySelector('#tfVoiceText')?.value||'')});
  doc.addEventListener('input',e=>{if(e.target.id==='tfVoiceText')draft=e.target.value});
- return Object.freeze({start,startListening,close,stopMicrophoneNow,view,submit});
+ doc.addEventListener('visibilitychange',()=>{if(doc.hidden){stopMicrophoneNow();void repaint()}});
+ globalThis.addEventListener?.('pagehide',stopMicrophoneNow);
+ return Object.freeze({start,startListening,enableWake,stopWake,wakeStatus:()=>wakeStatus,isWakeActive:()=>wakeActive,close,stopMicrophoneNow,view,submit,state:()=>({open,listening,microphone:recognition?(recognition.stopping?'stopping':listening?'listening':'requesting'):'idle',busy,draft,draftModality,message})});
 }
-return Object.freeze({createController,intent,tomorrowDate,tomorrowWork});
+return Object.freeze({createController,intent,wakePhrase,tomorrowDate,tomorrowWork});
 });

@@ -1,6 +1,24 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const voice=require('../public/voice-command.js');
+test('ordinary speech routes to the shared conversation, without command writes',async()=>{
+ let transcript='',writes=0;
+ const controller=voice.createController({document:{addEventListener:()=>{}},repaint:async()=>{},
+  chatCommand:async text=>{transcript=text},snapshot:async()=>({}),now:()=>new Date(),
+  commands:{prepare:async()=>{writes++}},customer:{openReview:async()=>{writes++}}});
+ controller.start();await controller.submit('I am testing you can you speak to me?');
+ assert.equal(transcript,'I am testing you can you speak to me?');
+ assert.equal(writes,0);
+ assert.equal(controller.view(),'');
+});
+test('ambiguous scheduling speech moves into chat rather than pretending to schedule',async()=>{
+ let transcript='',writes=0;
+ const controller=voice.createController({document:{addEventListener:()=>{}},repaint:async()=>{},
+  chatCommand:async text=>{transcript=text},snapshot:async()=>({}),now:()=>new Date(),
+  commands:{prepare:async()=>{writes++}},customer:{openReview:async()=>{writes++}}});
+ controller.start();await controller.submit('Help me schedule a job');
+ assert.equal(transcript,'Help me schedule a job');assert.equal(writes,0);
+});
 test('routes conversational commands to distinct local intents',()=>{
  assert.equal(voice.intent('Hey TradeFlow, make a new customer John Smith, phone 512-555-0198').kind,'customer');
  assert.equal(voice.intent('Hey TradeFlow, what jobs do I have tomorrow?').kind,'tomorrow');
@@ -39,10 +57,10 @@ test('quote intent requires exact customer and only opens an unsaved draft',asyn
  assert.equal(executed,1);
 });
 
-test('Stop finalizes speech even when recognizer sends onend without final onresult',async()=>{
+test('Stop retains transcript for review; explicit command action uses existing authorization path',async()=>{
  const previous=globalThis.SpeechRecognition;
  let recognizer,received='';
- class FakeSpeech{constructor(){recognizer=this}start(){}stop(){this.onend?.()}abort(){}}
+ class FakeSpeech{constructor(){recognizer=this}start(){this.onstart?.()}stop(){this.onend?.()}abort(){}}
  globalThis.SpeechRecognition=FakeSpeech;
  try{
   const events={};
@@ -54,6 +72,10 @@ test('Stop finalizes speech even when recognizer sends onend without final onres
   await click('mic');
   recognizer.onresult({results:[[{transcript:'Hey TradeFlow, add customer Maria Black, phone 512-555-0198'}]]});
   await click('mic');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(controller.view(),/Maria Black/);
+  assert.equal(received,'');
+  await click('command');
   await new Promise(resolve=>setImmediate(resolve));
   assert.match(received,/Maria Black/);
  }finally{
