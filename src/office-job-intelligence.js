@@ -3,7 +3,7 @@
  * office grant, membership and job nondeletion before returning job evidence.
  * The advisory is deterministic, unsaved and without execution permission.
  */
-import {authorizeBusiness,AuthorizationError} from './tenant-security.js';
+import {authorizeBusiness,AuthorizationError,isValidPrincipalSubject} from './tenant-security.js';
 import {recordIdentity} from '../public/record-model.js';
 
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(x);
@@ -30,7 +30,7 @@ LIMIT 1`;
 
 function validStoredBlocker(x){
  return x&&x.schemaVersion===1&&x.kind==='job_blocker_reported'&&
-  id(x.eventId)&&id(x.idempotencyKey)&&id(x.actorId)&&
+  id(x.eventId)&&id(x.idempotencyKey)&&isValidPrincipalSubject(x.actorId)&&
   typeof x.actorIssuer==='string'&&x.actorIssuer.trim().length>0&&
   validStamp(x.eventAt)&&typeof x.note==='string'&&
   x.note.trim().length>0&&x.note.length<=500;
@@ -38,13 +38,13 @@ function validStoredBlocker(x){
 
 const validOfficeResponse=e=>e&&e.schemaVersion===1&&
  e.kind==='job_blocker_office_response'&&id(e.eventId)&&id(e.idempotencyKey)&&
- id(e.reportEventId)&&id(e.actorId)&&typeof e.actorIssuer==='string'&&
+ id(e.reportEventId)&&isValidPrincipalSubject(e.actorId)&&typeof e.actorIssuer==='string'&&
  e.actorIssuer.trim().length>0&&validStamp(e.eventAt)&&
  typeof e.text==='string'&&e.text.trim().length>0&&e.text.length<=500;
 const validCrewAcknowledgment=e=>e&&e.schemaVersion===1&&
  e.kind==='job_blocker_response_acknowledged'&&
  id(e.eventId)&&id(e.idempotencyKey)&&id(e.reportEventId)&&
- id(e.responseEventId)&&id(e.actorId)&&
+ id(e.responseEventId)&&isValidPrincipalSubject(e.actorId)&&
  typeof e.actorIssuer==='string'&&e.actorIssuer.trim().length>0&&
  validStamp(e.eventAt)&&e.status==='received';
 
