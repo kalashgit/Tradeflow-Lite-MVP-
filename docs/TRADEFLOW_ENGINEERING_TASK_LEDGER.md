@@ -806,3 +806,14 @@ Local: new focused 36/36 + Phase A 16/16 + T01 5/5; Phase B oracle PASSED 22/22;
 - Exact-head GitHub Actions run `51734987159` started on the initial merge commit `b28fee5`; the later ledger-only follow-up commit must receive its own exact-head CI result. No test pass is claimed from the earlier run.
 
 **Next:** complete exact-head Node, storage, contractor, browser, proactive owner journey, orb and disposable D1 checks; inspect Preview runtime against the isolated database; then retarget the validation PR to `main`. No production merge, migration or deployment has been performed.
+
+
+## 2026-12-25 — Integrated candidate CI failure analysis
+
+Exact-head run `51734987159` on merge commit `b28fee53fff634ebc0710744873126c78eaf8898` completed with 3 failures in the full Node suite (1,079 passed, 3 skipped):
+
+1. `tests/conversation-store.test.cjs` had a syntax error introduced by an automated three-way test-file merge. Replaced with the complete backend job-context suite plus the integration-only private-preview assertion.
+2. `tests/master-fluid-orb.test.cjs` required the approved generated 60-frame MP4/GIF before the full Node run. Added the existing deterministic FFmpeg media-build prerequisite to the CI workflow.
+3. `tests/master-welcome-chat.test.cjs` asserted the old exact `tfAISend` signature. Updated the assertion to include the new optional `offlineOnly=false` parameter; no runtime behaviour was removed.
+
+The CI failure is genuine and the candidate is not accepted. These corrections are committed on the staging branch; the updated head must pass a fresh exact-head run before any PR retarget or main merge.

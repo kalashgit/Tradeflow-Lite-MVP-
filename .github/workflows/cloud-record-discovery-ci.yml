@@ -96,6 +96,11 @@ jobs:
         run: |
           set -o pipefail
           node --test tests/master-intelligence.test.cjs tests/tenant-api.test.cjs tests/sync-queue.test.cjs tests/cloud-retrieval.test.cjs tests/reviewed-transfer.test.cjs tests/quotation-followup-execution.test.cjs tests/quotation-legacy-followup-policy.test.cjs tests/quotation-contact-recording.test.cjs tests/invoice-followup-execution.test.cjs tests/calendar-conflict-resolution.test.cjs 2>&1 | tee artifacts/focused-node.log
+      - name: Build approved welcome orb media for full Node regression
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          bash scripts/build-welcome-orb-media.sh
       - name: Full Node regression
         shell: bash
         run: |
