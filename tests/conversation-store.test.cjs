@@ -36,7 +36,7 @@ test('only final bounded transcript text and labelled assistant replies are dura
  assert.deepEqual(valid.refs,[]);
  const negatives=[
   {...base,status:'provisional'},{...base,status:'interrupted'}, {...base,content:'  '},
-  {...base,content:'x'.repeat(2501)}, {...base,rawAudio:[1,2,3]},
+  {...base,content:'x'.repeat(6001)}, {...base,rawAudio:[1,2,3]},
   {...base,refs:['jobs:job01@2']},{...base,source:'general_advice'},
   {...base,role:'assistant',source:'user'}, {...base,id:'../bad'},
   {...base,refs:['fake-reference']}, {...base,modality:'not-a-modality'}
@@ -87,4 +87,12 @@ test('missing, revoked and corrupted source turn invalidates job recovery on rel
  assert.equal(await store.readJobContext(f.db,local,f.thread.id),null);
  await put(f.db,'aiConversationThreads',{...f.thread,jobContext:{jobId:'job_01',sourceTurnId:'no_turn'}});
  assert.equal(await store.readJobContext(f.db,local,f.thread.id),null);
+});
+
+test('private online preview uses valid persistent conversation source without synthetic offline reply',()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../public/app.js'),'utf8');
+ assert.doesNotMatch(source,/source:'offline_notice'/);
+ assert.doesNotMatch(source,/Online AI is disabled in this private offline preview/);
+ assert.match(source,/source:payload.syntheticDemo/);
+ assert.equal(store.sanitizeTurn({role:'assistant',content:'A verified general AI response',status:'committed',source:'unverified_model'}).source,'unverified_model');
 });

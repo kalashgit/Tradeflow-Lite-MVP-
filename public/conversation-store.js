@@ -10,7 +10,7 @@
  const THREADS = 'aiConversationThreads';
  const TURNS = 'aiConversationTurns';
  const ROLES = new Set(['user', 'assistant', 'system_notice']);
- const SOURCES = new Set(['user', 'synthetic_mock', 'local_qwen', 'general_advice', 'model_unavailable', 'unverified_model', 'device_local_evidence', 'authenticated_cloud_evidence', 'academy_metadata', 'offline_knowledge', 'system_notice']);
+ const SOURCES = new Set(['user', 'user_scenario', 'financial_missing_data', 'synthetic_mock', 'local_qwen', 'general_advice', 'model_unavailable', 'unverified_model', 'device_local_evidence', 'authenticated_cloud_evidence', 'academy_metadata', 'offline_knowledge', 'system_notice']);
  const MODALITIES = new Set(['text', 'voice']);
  const now = () => new Date().toISOString();
  const makeId = () => crypto.randomUUID();
@@ -53,7 +53,7 @@
  function sanitizeTurn(value) {
   if (!value || typeof value !== 'object' || !ROLES.has(value.role) ||
       !MODALITIES.has(value.modality || 'text') || value.status !== 'committed' ||
-      typeof value.content !== 'string' || !value.content.trim() || value.content.length > 2500 ||
+      typeof value.content !== 'string' || !value.content.trim() || value.content.length > 6000 ||
       !SOURCES.has(value.source) || !['user', 'system_notice'].includes(value.role) && value.source === 'user' ||
       (value.role === 'user' && value.source !== 'user') || value.audio || value.rawAudio) {
    throw Error('Only bounded, final, text-only conversation turns may be saved');
