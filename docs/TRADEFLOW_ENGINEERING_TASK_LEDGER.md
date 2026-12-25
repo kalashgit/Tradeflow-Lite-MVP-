@@ -674,3 +674,12 @@ Changed only `scripts/verify-proactive-labor.cjs` to extend the existing 390×84
 **Change in validation branch:** `src/office-job-intelligence.js` now uses the shared `isValidPrincipalSubject` validator for report, office-response and crew-acknowledgment actor subjects. Event IDs and idempotency keys retain the stricter record/event identifier validator. This preserves the distinction between identity subjects and event identifiers; it does not broaden event IDs or grant access.
 
 **Verification status:** Fix is source-controlled on `fix/role-exchange-oidc-actor-validation`; exact-head CI is pending. No preview deployment, production deployment, merge, production migration or external effect is authorized or claimed. The PR16 private preview workflow is branch-filtered to `feature/cloud-record-discovery`; this validation branch is intentionally separate so its draft PR can run regression checks without triggering that deployment workflow.
+
+
+## 2026-12-25 — Cloudflare Workers Preview configuration
+
+**Finding:** Cloudflare's Preview build for `tradeflow-v05-preview` stopped before deployment because `wrangler.jsonc` had no required top-level `previews` block. The error enumerated missing Preview vars, D1 and Workers AI bindings.
+
+**Change:** Added `previews.vars`, `previews.d1_databases` and `previews.ai` to `wrangler.jsonc` on `fix/role-exchange-oidc-actor-validation`. Preview uses the existing `tradeflow-pilot-isolated` D1 resource (not a production database), keeps backup export/dry-run disabled, and binds Workers AI. This D1 resource is shared with the branch's existing top-level Worker binding; it is not a per-branch isolated database.
+
+**Verification and limits:** The JSON configuration was reviewed against Cloudflare's current Workers Previews configuration documentation. No Wrangler CLI validation or Cloudflare Preview deployment has yet been run from this environment. Cloudflare's D1 inventory reported zero tables in `tradeflow-pilot-isolated`; schema/migrations are not applied by this change. No production deployment, production migration, merge or release.
