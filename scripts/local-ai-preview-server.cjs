@@ -9,7 +9,10 @@ const crypto=require('node:crypto');
 const {briefFromAuthorizedSource}=require('../src/local-ai-context-bridge.cjs');
 const {adviseGenerally}=require('../src/local-ai-general-advice.cjs');
 const {converseGenesis}=require('../src/genesis-adviser.cjs');
+const {converseBusinessLab}=require('../src/genesis-business-lab-chat.cjs');
 const {catalog:genesisCatalog}=require('../src/genesis-contractor-knowledge.cjs');
+const {validate:genesisExternalCatalog}=require('../src/genesis-external-knowledge.cjs');
+const {audit:genesisIndustryCatalog}=require('../src/genesis-industry-intelligence.cjs');
 const STATIC_ROOT=path.resolve(__dirname,'../public');
 const principal=Object.freeze({verified:true,issuer:'https://synthetic.preview.invalid',subject:'synthetic_owner'});
 const businessId='synthetic_demo_business';
@@ -98,7 +101,7 @@ function createPreviewServer({secret,mode='mock',localFetch,metrics={reads:0,wri
      if(mode==='live'){
       try{const probe=await fetch('http://127.0.0.1:8088/health',{signal:AbortSignal.timeout(1500)});modelReady=probe.ok}catch{modelReady=false}
      }
-     return send(res,200,{online:true,secretConfigured:true,aiBound:true,syntheticDemo:true,modelMode:mode,modelReady,genesisPilot:true,genesisKnowledge:genesisCatalog()});
+     return send(res,200,{online:true,secretConfigured:true,aiBound:true,syntheticDemo:true,modelMode:mode,modelReady,genesisPilot:true,genesisKnowledge:genesisCatalog(),genesisExternalKnowledge:genesisExternalCatalog(),genesisIndustryIntelligence:genesisIndustryCatalog()});
     }
     if((url.pathname==='/api/ai/verify'||url.pathname==='/api/ai/chat')&&req.method==='POST'){
      if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||''))return send(res,415,{error:'JSON required'});
@@ -107,7 +110,23 @@ function createPreviewServer({secret,mode='mock',localFetch,metrics={reads:0,wri
      if(url.pathname==='/api/ai/verify')return send(res,200,{authorized:true,syntheticDemo:true,modelMode:mode});
      const question=Array.isArray(data.messages)?[...data.messages].reverse().find(m=>m?.role==='user')?.content:null;
      if(typeof question!=='string'||question.trim().length<3||question.length>500)return send(res,400,{error:'Question must contain 3–500 characters'});
-     if(data.assistant!==undefined&&data.assistant!=='genesis')return send(res,400,{error:'Unknown assistant mode'});
+     if(data.assistant!==undefined&&!['genesis','genesis_lab'].includes(data.assistant))return send(res,400,{error:'Unknown assistant mode'});
+     // Explicit five-worker synthetic operating twin; no client JSON is used
+     // as company evidence, identity, permissions, or event instructions.
+     if(data.assistant==='genesis_lab'){
+      if(mode==='unavailable')return send(res,200,{reply:'AION five-person Qwen is unavailable. Synthetic business facts were not changed.',source:'genesis_lab_unavailable',refs:[],syntheticDemo:true,executionAuthority:false,genesisPilot:true,scenarioId:'TF-GENESIS-LAB-05'});
+      const result=await converseBusinessLab({enabled:true,messages:data.messages,
+       mode:mode==='live'?'live':'mock',timeoutMs:45000,
+       ...(localFetch?{fetchImpl:localFetch}:{})});
+      if(result.status!=='completed')return send(res,200,{reply:'The five-person model answer was blocked ('+result.status+'). No synthetic or real records were changed.',source:'genesis_lab_unavailable',refs:[],syntheticDemo:true,executionAuthority:false,genesisPilot:true,
+       scenarioId:'TF-GENESIS-LAB-05',modelStatus:result.status});
+      return send(res,200,{reply:result.answer,source:result.source,refs:result.refs,
+       syntheticDemo:true,executionAuthority:false,genesisPilot:true,
+       model:result.model,scenarioId:result.scenarioId,scenarioHash:result.scenarioHash,
+       realModelInference:result.realModelInference,recordCount:result.recordCount,
+       businessRecordsSource:result.businessRecordsSource,productionWrites:0,
+       realBusinessRecordsRead:0,knowledgeSources:[],autonomousLearningActive:false});
+     }
      // AION is an explicit, separate advisory lane inside the SAME conversation UI.
      // All user/assistant history is treated as untrusted and no client-provided
      // business/context/identity/permissions are forwarded to this model.
@@ -119,7 +138,7 @@ function createPreviewServer({secret,mode='mock',localFetch,metrics={reads:0,wri
       if(result.status!=='completed')return send(res,200,{reply:'AION Genesis could not complete this turn ('+result.status+'). No business data was read or changed.',source:'genesis_unavailable',refs:[],syntheticDemo:true,executionAuthority:false,genesisPilot:true});
       return send(res,200,{reply:result.answer,source:result.source,
        refs:[],knowledgeSources:result.knowledgeSources,
-       knowledgeVersion:result.knowledgeVersion,genesisPilot:true,
+       knowledgeVersion:result.knowledgeVersion,externalKnowledgeVersion:result.externalKnowledgeVersion,industryKnowledgeVersion:result.industryKnowledgeVersion,genesisPilot:true,
        model:result.model,syntheticDemo:true,executionAuthority:false,
        companyRecordsRead:0,autonomousLearningActive:false});
      }
